@@ -277,16 +277,22 @@ export default class Workbench extends View {
   submitForm(op,cx) {
     const form = this.form;
     if (!form || form.busy) return;
-    form.busy = true;
+    form.busy = op;
     form.error = "";
     form.status = "";
-    const profile = this.formProfile(form);
-    const password = form.fields.password.value();
-    const args = op === "credentials" ? {source:form.id,password} : {profile,password};
     cx.notify();
     cx.spawn(async cx => {
       try {
-        const value = await this.request(op,args);
+        const profile = this.formProfile(form);
+        const password = form.fields.password.value();
+        const args = op === "credentials" ? {source:form.id,password} : {profile,password};
+        const client = this.client;
+        const request = client.request(op,args);
+        if (op === "test") cx.spawn(async timer => {
+          await timer.sleep(20000);
+          client.expire(request.id,new Error("Connection test timed out. Check the host, port, SSL settings and any Keychain prompt, then retry."));
+        });
+        const value = await request;
         if (this.closed || this.form !== form) return;
         if (op === "test") form.status = "Connection successful";
         else {
@@ -685,8 +691,8 @@ export default class Workbench extends View {
     if (!form.credentialsOnly) body.child(v_flex().gap(4).child(label("Editor dialect")).child(h_flex().gap(5).children([form.engine,"ansi"].map(dialect => button(`dialect-${dialect}`,dialectName(dialect),cx=>{form.dialect=dialect;cx.notify();},{selected:form.dialect===dialect,disabled:form.busy})))));
     return scroll("source-form",body.when(Boolean(form.error),e => e.child(div().text_color(t.ansi1).child(form.error)))
       .when(Boolean(form.status),e => e.child(div().text_color(t.ansi2).child(form.status)))
-      .child(h_flex().gap(6).child(button("form-save",form.busy?"Working…":form.credentialsOnly?"Set password":"Save",cx => this.submitForm(form.credentialsOnly?"credentials":"save",cx),{primary:true,disabled:form.busy}))
-        .when(!form.credentialsOnly,e=>e.child(button("form-test","Test connection",cx => this.submitForm("test",cx),{disabled:form.busy})))
+      .child(h_flex().gap(6).child(button("form-save",form.busy&&form.busy!=="test"?"Saving…":form.credentialsOnly?"Set password":"Save",cx => this.submitForm(form.credentialsOnly?"credentials":"save",cx),{primary:true,disabled:form.busy}))
+        .when(!form.credentialsOnly,e=>e.child(button("form-test",form.busy==="test"?"Testing connection…":"Test connection",cx => this.submitForm("test",cx),{disabled:form.busy})))
         .child(button("form-cancel","Cancel",cx=>{this.releaseForm();cx.notify();},{disabled:form.busy}))));
   }
 

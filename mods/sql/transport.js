@@ -102,11 +102,19 @@ export class Client {
         this.starting ??= this.start();
         await this.starting;
         if (this.closed) throw new Error("SQL helper closed");
+        if (!this.pending.has(id)) return;
         await this.socket.write(data);
       }).catch(error => this.fail(error));
     });
     promise.id = id;
     return promise;
+  }
+
+  expire(id, error) {
+    const pending = this.pending.get(id);
+    if (!pending) return;
+    this.pending.delete(id);
+    pending.reject(error);
   }
 
   fail(error) {

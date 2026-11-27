@@ -201,6 +201,16 @@ if os.getenv('HERDR_SQL_TEST_PGPORT'):
             self.client.call('credentials', source=self.source, password='sql-test')
             self.assertEqual(self.run_sql('SELECT 2')[0]['rows'], [['2']])
 
+        def test_unresponsive_connection(self):
+            profile = self.client.call('profiles')[0]
+            with socket.socket() as stalled:
+                stalled.bind(('127.0.0.1', 0))
+                stalled.listen()
+                profile['port'] = stalled.getsockname()[1]
+                with self.assertRaisesRegex(RuntimeError, 'timeout|timed out'):
+                    self.client.call('test', profile=profile, password='sql-test')
+            self.assertEqual(self.run_sql('SELECT 1')[0]['rows'], [['1']])
+
         def test_function_and_bad_password(self):
             events = self.run_sql("CREATE OR REPLACE FUNCTION sql_workbench_test() RETURNS text LANGUAGE plpgsql AS $$ BEGIN RETURN 'inside;body'; END $$; SELECT sql_workbench_test(); DROP FUNCTION sql_workbench_test();")
             self.assertEqual(len(events), 3)

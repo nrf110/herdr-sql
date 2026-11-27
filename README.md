@@ -18,6 +18,8 @@ The installer uses binary wheels for the pinned PostgreSQL driver and parser. It
 
 Add a data source, then open a console for that source. SQLite requires an existing database file on the desktop. PostgreSQL defaults to certificate and hostname verification; choose `disable` only for intentional local development. Entered passwords are saved in the desktop credential store (macOS Keychain on macOS), not the profile catalog. A new source with a blank password uses libpq password-file authentication. Editing a source without entering another password preserves the saved password if the connection identity is unchanged. Use Password to replace or clear it. Test connection never saves a password.
 
+Test connection uses a separate process with a 15-second deadline, including credential lookup and database connection. If the helper itself is unresponsive, the form releases the Test button after 20 seconds.
+
 Run executes the selection exactly, or the statement at the caret when nothing is selected. Run script executes all statements. Consoles keep independent sessions; an explicit transaction persists across runs. Errors stop a script without silently rolling back or retrying it. A transport failure requires explicit reconnect and never replays a query.
 
 ANSI mode changes completion vocabulary, not the connected engine or SQL semantics. Complete uses catalog metadata; Refresh reloads the source's catalog. Preview opens a separate read-only connection and returns at most 100 rows.

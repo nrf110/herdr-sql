@@ -159,18 +159,19 @@ class Owner:
                 raise
             return profile
         if op == 'test':
-            profile = self.store.validate(args['profile'])
-            password = args.get('password')
-            if not password and args['profile'].get('id'):
-                before = self.store.get(args['profile']['id'])
-                if identity(before) == identity(profile):
-                    password = self.password(before)
-            db = sqlite.connect(profile) if profile['engine'] == 'sqlite' else postgres.connect(profile, password)
             try:
-                if profile['engine'] == 'sqlite':
-                    db.execute('SELECT 1 FROM main.sqlite_schema LIMIT 1').fetchall()
-            finally:
-                db.close()
+                check = subprocess.run(
+                    [sys.executable, str(Path(__file__).with_name('test_connection.py')), str(self.store.path.parent)],
+                    input=json.dumps(args), text=True, stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL, timeout=15, check=True,
+                )
+            except subprocess.TimeoutExpired:
+                raise RuntimeError('Connection test timed out. Check the host, port, SSL settings and any Keychain prompt.') from None
+            except subprocess.CalledProcessError:
+                raise RuntimeError('Connection test process stopped unexpectedly.') from None
+            result = json.loads(check.stdout)
+            if not result['ok']:
+                raise RuntimeError(result['error'])
             return None
         source = args['source']
         if op == 'remove':
