@@ -282,22 +282,22 @@ export default class Workbench extends View {
     form.status = "";
     const profile = this.formProfile(form);
     const password = form.fields.password.value();
-    form.fields.password.set_value("");
     const args = op === "credentials" ? {source:form.id,password} : {profile,password};
     cx.notify();
     cx.spawn(async cx => {
       try {
         const value = await this.request(op,args);
         if (this.closed || this.form !== form) return;
-        if (op === "test") form.status = password ? "Connection successful. Re-enter the password before saving; the test password has been cleared." : "Connection successful";
+        if (op === "test") form.status = "Connection successful";
         else {
           if (op === "save") {
             this.selectedSource = value.id;
             const profiles = await this.request("profiles",{});
             this.applyProfiles(profiles,cx);
             if (form.id && !this.profile(form.id)) this.selectedSource = value.id;
+            if (form.id && password) this.sourceChanged(form.id,cx);
           }
-          if (op === "credentials") this.refreshSource(form.id,cx);
+          if (op === "credentials") this.sourceChanged(form.id,cx);
           this.releaseForm();
         }
       } catch (e) { if (this.form === form) form.error = message(e); }
@@ -676,8 +676,8 @@ export default class Workbench extends View {
     if (!form.credentialsOnly && form.engine === "sqlite") body.child(input(f.path,"Database path on this desktop",button("pick-database","Browse…",cx => this.pickPath("path",cx),{disabled:form.busy})));
     if (form.engine === "postgresql") {
       if (!form.credentialsOnly) body.child(input(f.host,"Host (connected from this desktop)")).child(input(f.port,"Port")).child(input(f.database,"Database")).child(input(f.user,"User"));
-      body.child(input(f.password,"Password (blank uses libpq password file)"))
-        .child(label("Passwords are held in the SQL helper's memory, not saved to disk."));
+      body.child(input(f.password,form.credentialsOnly ? "Password (blank clears saved password)" : form.id ? "Password (blank keeps saved password for unchanged connection)" : "Password (blank uses libpq password file)"))
+        .child(label("Passwords are saved in the desktop credential store, not the profile catalog."));
       if (!form.credentialsOnly) body.child(v_flex().gap(5).child(label("SSL mode")).child(h_flex().gap(4).children(["verify-full","verify-ca","require"].map(mode => button(`ssl-${mode}`,mode,cx => {form.sslmode=mode;cx.notify();},{selected:form.sslmode===mode,disabled:form.busy}))))
         .child(h_flex().gap(4).children(["prefer","allow","disable"].map(mode => button(`ssl-${mode}`,mode,cx => {form.sslmode=mode;cx.notify();},{selected:form.sslmode===mode,disabled:form.busy})))))
         .child(input(f.sslrootcert,"Root certificate (optional)",button("pick-ca","Browse…",cx => this.pickPath("sslrootcert",cx),{disabled:form.busy})));

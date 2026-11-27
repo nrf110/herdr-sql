@@ -16,7 +16,7 @@ The installer uses binary wheels for the pinned PostgreSQL driver and parser. It
 
 ## Use
 
-Add a data source, then open a console for that source. SQLite requires an existing database file on the desktop. PostgreSQL defaults to certificate and hostname verification; choose `disable` only for intentional local development. A blank password allows libpq password-file authentication. Entered passwords live only in the current helper's memory.
+Add a data source, then open a console for that source. SQLite requires an existing database file on the desktop. PostgreSQL defaults to certificate and hostname verification; choose `disable` only for intentional local development. Entered passwords are saved in the desktop credential store (macOS Keychain on macOS), not the profile catalog. A new source with a blank password uses libpq password-file authentication. Editing a source without entering another password preserves the saved password if the connection identity is unchanged. Use Password to replace or clear it. Test connection never saves a password.
 
 Run executes the selection exactly, or the statement at the caret when nothing is selected. Run script executes all statements. Consoles keep independent sessions; an explicit transaction persists across runs. Errors stop a script without silently rolling back or retrying it. A transport failure requires explicit reconnect and never replays a query.
 

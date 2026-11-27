@@ -72,7 +72,12 @@ class Contract:
             password = 'sql-test'
             self.schema = 'public'
         self.source = self.client.call('save', profile=profile, password=password)['id']
+        self.addCleanup(self.remove_source)
         self.run_sql('DROP VIEW IF EXISTS author_view; DROP TABLE IF EXISTS books; DROP TABLE IF EXISTS authors; DROP TABLE IF EXISTS "odd.""name"; CREATE TABLE authors(id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE books(id INTEGER PRIMARY KEY, author_id INTEGER REFERENCES authors(id)); CREATE INDEX books_author ON books(author_id); CREATE VIEW author_view AS SELECT name FROM authors; CREATE TABLE "odd.""name"(id INTEGER);')
+
+    def remove_source(self):
+        if any(p['id'] == self.source for p in self.client.call('profiles')):
+            self.client.call('remove', source=self.source)
 
     def run_sql(self, sql, console='a', mode='script', caret=0):
         _, events = self.client.collect(self.client.request('run', source=self.source, console=console, sql=sql, mode=mode, caret=caret))
@@ -146,9 +151,8 @@ class Contract:
         profiles = self.client.call('profiles')
         self.client.close()
         self.client = Client(self.directory.name)
-        if self.engine == 'postgresql':
-            self.client.call('credentials', source=self.source, password='sql-test')
         self.assertEqual(self.client.call('profiles'), profiles)
+        self.assertIn(self.schema, self.client.call('schemas', source=self.source))
         self.assertEqual(self.run_sql('SELECT count(*) FROM authors')[0]['rows'], [['0']])
 
     def test_draft_and_restart(self):
@@ -180,6 +184,22 @@ class SQLiteTest(Contract, unittest.TestCase):
 if os.getenv('HERDR_SQL_TEST_PGPORT'):
     class PostgreSQLTest(Contract, unittest.TestCase):
         engine = 'postgresql'
+
+        def test_password_survives_test_edit_and_new_helper(self):
+            profile = self.client.call('profiles')[0]
+            self.client.call('test', profile=profile, password='')
+            profile['name'] = 'Renamed'
+            self.client.call('save', profile=profile, password='')
+            with self.assertRaises(RuntimeError):
+                self.client.call('test', profile=profile, password='not-the-password')
+            self.client.close()
+            self.client = Client(self.directory.name)
+            self.assertIn('public', self.client.call('schemas', source=self.source))
+            self.assertEqual(self.run_sql('SELECT 1')[0]['rows'], [['1']])
+            self.client.call('credentials', source=self.source, password='')
+            self.client.call('disconnect', console='a')
+            self.client.call('credentials', source=self.source, password='sql-test')
+            self.assertEqual(self.run_sql('SELECT 2')[0]['rows'], [['2']])
 
         def test_function_and_bad_password(self):
             events = self.run_sql("CREATE OR REPLACE FUNCTION sql_workbench_test() RETURNS text LANGUAGE plpgsql AS $$ BEGIN RETURN 'inside;body'; END $$; SELECT sql_workbench_test(); DROP FUNCTION sql_workbench_test();")

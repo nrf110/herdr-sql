@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from credentials import Credentials, identity
 from pathlib import Path
 
 from profiles import Profiles
@@ -35,6 +36,7 @@ class Owner:
     def __init__(self, conn, directory):
         self.conn = conn
         self.store = Profiles(directory)
+        self.credentials = Credentials(directory)
         self.passwords = {}
         self.sessions = {}
         self.active = {}
@@ -59,6 +61,14 @@ class Owner:
                 if secret:
                     text = text.replace(secret, '[redacted]')
         return text
+
+    def password(self, profile):
+        if profile['engine'] != 'postgresql':
+            return None
+        password = self.credentials.get(profile['id'])
+        with self.lock:
+            self.passwords[profile['id']] = password
+        return password
 
     def dispatch(self, request):
         id, op, args = request['id'], request['op'], request.get('args', {})
@@ -88,7 +98,7 @@ class Owner:
             profile = self.store.get(source)
             if console not in self.sessions:
                 executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-                self.sessions[console] = (source, Session(profile, self.passwords.get(source)), executor)
+                self.sessions[console] = (source, Session(profile, self.password(profile)), executor)
             bound, session, executor = self.sessions[console]
             if source != bound:
                 raise ValueError('Console is bound to another source')
@@ -133,14 +143,29 @@ class Owner:
         if op == 'profiles':
             return self.store.list()
         if op == 'save':
-            profile = self.store.save(args['profile'])
-            if 'password' in args:
-                with self.lock:
-                    self.passwords[profile['id']] = args['password'] or None
+            proposed = args['profile']
+            before = self.store.get(proposed['id']) if proposed.get('id') else None
+            profile = self.store.save(proposed)
+            try:
+                if profile['engine'] == 'postgresql' and args.get('password'):
+                    self.credentials.set(profile['id'], args['password'])
+                elif before and before['engine'] == 'postgresql' and identity(before) != identity(profile):
+                    self.credentials.set(profile['id'], None)
+            except Exception:
+                if before:
+                    self.store.save(before)
+                else:
+                    self.store.remove(profile['id'])
+                raise
             return profile
         if op == 'test':
             profile = self.store.validate(args['profile'])
-            db = sqlite.connect(profile) if profile['engine'] == 'sqlite' else postgres.connect(profile, args.get('password'))
+            password = args.get('password')
+            if not password and args['profile'].get('id'):
+                before = self.store.get(args['profile']['id'])
+                if identity(before) == identity(profile):
+                    password = self.password(before)
+            db = sqlite.connect(profile) if profile['engine'] == 'sqlite' else postgres.connect(profile, password)
             try:
                 if profile['engine'] == 'sqlite':
                     db.execute('SELECT 1 FROM main.sqlite_schema LIMIT 1').fetchall()
@@ -149,6 +174,9 @@ class Owner:
             return None
         source = args['source']
         if op == 'remove':
+            profile = self.store.get(source)
+            if profile['engine'] == 'postgresql':
+                self.credentials.set(source, None)
             self.store.remove(source)
             with self.lock:
                 self.passwords.pop(source, None)
@@ -158,6 +186,9 @@ class Owner:
             return None
         profile = self.store.get(source)
         if op == 'credentials':
+            if profile['engine'] != 'postgresql':
+                raise ValueError('Passwords are only used by PostgreSQL sources')
+            self.credentials.set(source, args.get('password'))
             with self.lock:
                 self.passwords[source] = args.get('password') or None
             return None
@@ -168,7 +199,7 @@ class Owner:
         if op in ('schemas', 'objects', 'describe', 'preview'):
             module = sqlite if profile['engine'] == 'sqlite' else postgres
             names = [args[k] for k in ('schema', 'name') if k in args]
-            return getattr(module, op)(profile, self.passwords.get(source), *names)
+            return getattr(module, op)(profile, self.password(profile), *names)
         raise ValueError('Unknown operation')
 
     def close(self):
