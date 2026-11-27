@@ -197,6 +197,8 @@ if os.getenv('HERDR_SQL_TEST_PGPORT'):
             self.assertIn('public', self.client.call('schemas', source=self.source))
             self.assertEqual(self.run_sql('SELECT 1')[0]['rows'], [['1']])
             self.client.call('credentials', source=self.source, password='')
+            with self.assertRaisesRegex(RuntimeError, 'PostgreSQL is reachable, but requires a password'):
+                self.client.call('test', profile=profile, password='')
             self.client.call('disconnect', console='a')
             self.client.call('credentials', source=self.source, password='sql-test')
             self.assertEqual(self.run_sql('SELECT 2')[0]['rows'], [['2']])

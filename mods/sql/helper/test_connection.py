@@ -29,6 +29,8 @@ def main():
         message = str(exc) or type(exc).__name__
         if password:
             message = message.replace(password, '[redacted]')
+        elif 'no password supplied' in message:
+            message = 'PostgreSQL is reachable, but requires a password. Enter it in the Password field and save the data source, or configure a libpq password file.'
         print(json.dumps({'ok': False, 'error': message}))
 
 

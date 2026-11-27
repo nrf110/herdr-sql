@@ -21,11 +21,12 @@ const zoom = () => settings().zoom || 1;
 
 function button(id, text, action, {disabled = false, primary = false, selected = false} = {}) {
   const t = theme();
+  const active = primary || selected;
   return div().id(id).h(26).flex_none().px(8).flex().items_center().rounded(4)
-    .bg(disabled ? t.chrome : primary ? t.accent : selected ? t.selected : t.raised)
-    .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
-    .when(!disabled, e => e.cursor_pointer().hover(s => s.bg(primary ? t.accent : t.hover))
-      .on_click((_event, cx) => action(cx))).child(text);
+    .bg(active ? t.accent : disabled ? t.chrome : t.raised)
+    .text_color(active ? t.accent_foreground : disabled ? t.dim : t.foreground)
+    .when(!disabled, e => e.cursor_pointer().hover(s => s.bg(active ? t.accent : t.hover))
+      .on_click((_event, cx) => action(cx))).child(selected ? `✓ ${text}` : text);
 }
 
 function input(state, title, more = null) {
@@ -684,8 +685,7 @@ export default class Workbench extends View {
       if (!form.credentialsOnly) body.child(input(f.host,"Host (connected from this desktop)")).child(input(f.port,"Port")).child(input(f.database,"Database")).child(input(f.user,"User"));
       body.child(input(f.password,form.credentialsOnly ? "Password (blank clears saved password)" : form.id ? "Password (blank keeps saved password for unchanged connection)" : "Password (blank uses libpq password file)"))
         .child(label("Passwords are saved in the desktop credential store, not the profile catalog."));
-      if (!form.credentialsOnly) body.child(v_flex().gap(5).child(label("SSL mode")).child(h_flex().gap(4).children(["verify-full","verify-ca","require"].map(mode => button(`ssl-${mode}`,mode,cx => {form.sslmode=mode;cx.notify();},{selected:form.sslmode===mode,disabled:form.busy}))))
-        .child(h_flex().gap(4).children(["prefer","allow","disable"].map(mode => button(`ssl-${mode}`,mode,cx => {form.sslmode=mode;cx.notify();},{selected:form.sslmode===mode,disabled:form.busy})))))
+      if (!form.credentialsOnly) body.child(v_flex().gap(5).child(label("SSL mode")).child(h_flex().gap(4).children(["verify-full","verify-ca","require","disable"].map(mode => button(`ssl-${mode}`,mode,cx => {form.sslmode=mode;cx.notify();},{selected:form.sslmode===mode,disabled:form.busy})))))
         .child(input(f.sslrootcert,"Root certificate (optional)",button("pick-ca","Browse…",cx => this.pickPath("sslrootcert",cx),{disabled:form.busy})));
     }
     if (!form.credentialsOnly) body.child(v_flex().gap(4).child(label("Editor dialect")).child(h_flex().gap(5).children([form.engine,"ansi"].map(dialect => button(`dialect-${dialect}`,dialectName(dialect),cx=>{form.dialect=dialect;cx.notify();},{selected:form.dialect===dialect,disabled:form.busy})))));
