@@ -203,6 +203,13 @@ if os.getenv('HERDR_SQL_TEST_PGPORT'):
             self.client.call('credentials', source=self.source, password='sql-test')
             self.assertEqual(self.run_sql('SELECT 2')[0]['rows'], [['2']])
 
+        def test_console_falls_back_to_reachable_address(self):
+            profile = self.client.call('profiles')[0]
+            profile['host'] = 'localhost'
+            self.client.call('save', profile=profile, password='sql-test')
+            self.client.call('test', profile=profile, password='')
+            self.assertEqual(self.run_sql('SELECT 1', console='localhost')[0]['rows'], [['1']])
+
         def test_unresponsive_connection(self):
             profile = self.client.call('profiles')[0]
             with socket.socket() as stalled:

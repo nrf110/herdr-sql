@@ -7,6 +7,7 @@ import time
 
 from pglast import parser
 from psycopg import pq
+from psycopg.conninfo import conninfo_attempts, conninfo_to_dict, make_conninfo
 
 import postgres
 import sqlite
@@ -253,15 +254,23 @@ class Session:
                 select.select([], [connection.socket], [], min(remaining, 0.1))
 
     def _connect_postgres(self):
-        conn = pq.PGconn.connect_start(postgres.conninfo(self.profile, self.password).encode('utf-8'))
-        try:
-            self._poll_socket(conn, conn.connect_poll, time.monotonic() + 5, self._cancelled)
-            conn.nonblocking = 0
-            conn.notice_handler = lambda notice: None
-            return conn
-        except Exception:
-            conn.finish()
-            raise
+        params = conninfo_to_dict(postgres.conninfo(self.profile, self.password))
+        errors = []
+        for attempt in conninfo_attempts(params):
+            self._check_cancelled()
+            conn = pq.PGconn.connect_start(make_conninfo(**attempt).encode('utf-8'))
+            try:
+                self._poll_socket(conn, conn.connect_poll, time.monotonic() + 5, self._cancelled)
+                conn.nonblocking = 0
+                conn.notice_handler = lambda notice: None
+                return conn
+            except Cancelled:
+                conn.finish()
+                raise
+            except Exception as exc:
+                conn.finish()
+                errors.append(str(exc))
+        raise RuntimeError('\n'.join(errors))
 
     def _connect(self):
         if self._connection is not None:
