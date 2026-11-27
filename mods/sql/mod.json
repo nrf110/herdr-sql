@@ -1,0 +1,6 @@
+{
+  "name": "SQL workbench",
+  "place": "none",
+  "focusable": true,
+  "palette": [{"title":"Open SQL workbench","command":"tab.new","args":{"mod":"sql","name":"SQL"},"words":"database postgres sqlite query"}]
+}

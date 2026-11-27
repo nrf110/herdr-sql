@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+.venv/
+mods/sql/gpui-kit.d.ts
+mods/sql/jsconfig.json
