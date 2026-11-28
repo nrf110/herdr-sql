@@ -19,6 +19,12 @@ Open **Open SQL workbench** in Herdr's command palette, or run:
 herdr-app do tab.new '{"mod":"sql","name":"SQL"}'
 ```
 
+### Updates
+
+Release installations check GitHub for a newer stable version when opening the workbench, at most once per 24 hours. **Check for updates** bypasses that cache. If a newer release is available, the workbench shows the installed and available versions and offers **Install update**.
+
+Updates require confirmation. Close other SQL workbench panes and all console/object tabs first, saving drafts and finishing transactions. The installer downloads and verifies the archive before checking that the workbench is still clear and applying the update. No SQL is replayed and no update is installed silently. Source builds are excluded from automatic updates.
+
 ### Build from source
 
 Requires a Herdr app installation, Rust 1.93.1, Cargo, and native C build tools (Xcode Command Line Tools on macOS, a C compiler, make, Perl, libclang, libpq 17+ and D-Bus development headers on Linux).
@@ -62,10 +68,11 @@ Run both engines with a disposable PostgreSQL container:
 bash tests/run-postgres.sh
 ```
 
-Run the JavaScript transport regression tests with Bun:
+Run the JavaScript transport and update regression tests with Bun:
 
 ```sh
 bun test tests/transport.test.js
+bun test tests/updates.test.js
 ```
 
 ## Releases

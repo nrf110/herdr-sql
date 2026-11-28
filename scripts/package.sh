@@ -14,9 +14,9 @@ name="herdr-sql-$version-$platform"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$name/mods/sql" "$stage/$name/bin"
-for file in mod.json main.js transport.js completion.js results.js; do cp "$root/mods/sql/$file" "$stage/$name/mods/sql/$file"; done
+for file in mod.json main.js transport.js completion.js results.js updates.js; do cp "$root/mods/sql/$file" "$stage/$name/mods/sql/$file"; done
 install -m 755 "$binary" "$stage/$name/bin/herdr-sql-helper"
-cp "$root/scripts/deploy.sh" "$root/LICENSE" "$root/README.md" "$stage/$name/"
+cp "$root/scripts/deploy.sh" "$root/install.sh" "$root/LICENSE" "$root/README.md" "$stage/$name/"
 python3 "$root/scripts/notices.py" "$stage/$name/THIRD-PARTY"
 printf '%s\n' "$version" > "$stage/$name/VERSION"
 tar -czf "$out/$name.tar.gz" -C "$stage" "$name"

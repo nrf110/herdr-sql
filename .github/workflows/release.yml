@@ -64,6 +64,7 @@ jobs:
         run: |
           dbus-run-session -- bash -c 'printf "%s" "ci-disposable" | gnome-keyring-daemon --unlock --components=secrets; bash tests/run-postgres.sh'
           bun test tests/transport.test.js
+          bun test tests/updates.test.js
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, postgres]

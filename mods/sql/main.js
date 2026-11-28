@@ -1,9 +1,10 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, Editor, EditorState, ScrollHandle } from "gpui-base";
-import { checking, nextCommand, pickFiles, readTextFile, settings, theme, window } from "herdr";
+import { appHome, checking, exec, nextCommand, notify, panes, pickFiles, readTextFile, settings, theme, window } from "herdr";
 import { Client } from "./transport.js";
 import { complete } from "./completion.js";
 import { renderResults } from "./results.js";
+import { checkUpdate, newer } from "./updates.js";
 
 const key = (...parts) => JSON.stringify(parts);
 const message = e => e?.message || String(e);
@@ -83,9 +84,11 @@ export default class Workbench extends View {
     this.drag = null;
     this.closed = false;
     this.client = null;
+    this.update = {installed:null,latest:null,checking:false,installing:false,status:""};
     if (checking()) return;
     this.connectClient(cx);
     this.refreshProfiles(cx);
+    this.checkUpdates(false,cx);
     cx.spawn(async cx => {
       while (!this.closed) {
         const command = await nextCommand();
@@ -98,6 +101,74 @@ export default class Workbench extends View {
         }
       }
     });
+  }
+
+  checkUpdates(manual,cx) {
+    if (checking() || this.update.checking || this.update.installing) return;
+    this.update.checking = true;
+    if (manual) this.update.status = "";
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const previous = this.update.latest;
+        const result = await checkUpdate(manual);
+        Object.assign(this.update,result);
+        if (newer(result.latest,result.installed)) {
+          if (!manual && result.fresh && previous !== result.latest) notify({title:`SQL workbench update ${result.latest} available`,body:`Installed: ${result.installed}. Open SQL workbench to install.`,level:"info"});
+          this.update.status = manual ? result.error || "" : "";
+        } else if (manual) this.update.status = result.error || (result.installed ? `SQL ${result.installed} is up to date.` : "Source build: install a release to enable updates.");
+      } catch(e) { if (manual) this.update.status = message(e); }
+      finally { this.update.checking = false; if (!this.closed) cx.notify(); }
+    });
+  }
+
+  updateBlocker() {
+    if (this.tabs.length || this.form || this.prompt) return "Close all SQL consoles and object tabs, saving drafts and finishing transactions first.";
+    if (panes().filter(p=>p.mod==="sql").length !== 1) return "Close all other SQL workbench panes before installing an update.";
+    return "";
+  }
+
+  confirmUpdate(cx) {
+    if (this.update.installing || !newer(this.update.latest,this.update.installed)) return;
+    const blocked = this.updateBlocker();
+    if (blocked) { this.update.status = blocked; cx.notify(); return; }
+    const latest = this.update.latest;
+    this.ask({title:`Install SQL workbench ${latest}?`,body:`Installed: ${this.update.installed}. Herdr will reload this workbench. Saved data sources and drafts are retained. Do not open another SQL workbench during installation.`,actions:[
+      ["Install update",cx=>this.installUpdate(latest,cx)]
+    ]},cx);
+  }
+
+  async installUpdate(latest,cx) {
+    const blocked = this.updateBlocker();
+    if (blocked) { this.update.status = blocked; cx.notify(); return; }
+    if (this.update.installing || !newer(latest,this.update.installed)) return;
+    this.update.installing = true;
+    this.update.status = "Downloading and verifying update…";
+    cx.notify();
+    const home = appHome();
+    const command = (mode,stage) => exec("env",[`HERDR_APP_HOME=${home}`,"bash",`${home}/data/sql/bin/install.sh`,latest,mode,...(stage?[stage]:[])],{timeout:180000});
+    let stage;
+    try {
+      const prepared = await command("--prepare");
+      if (prepared.code !== 0) throw Error(prepared.stderr || "Update download failed");
+      stage = prepared.stdout.trim();
+      if (!stage) throw Error("Update installer did not return a staging directory");
+      if (this.closed) return;
+      const blocked = this.updateBlocker();
+      if (blocked) throw Error(blocked);
+      this.update.status = "Installing update…";
+      cx.notify();
+      const applied = await command("--apply",stage);
+      stage = null;
+      if (applied.code !== 0) throw Error(applied.stderr || "Update installation failed");
+      this.update.installed = latest;
+      this.update.status = `SQL ${latest} installed.`;
+    } catch(e) { this.update.status = message(e); }
+    finally {
+      if (stage) try { await command("--discard",stage); } catch {}
+      this.update.installing = false;
+      if (!this.closed) cx.notify();
+    }
   }
 
   connectClient(cx) {
@@ -814,6 +885,9 @@ export default class Workbench extends View {
 
   render() {
     const t=theme(), tab=this.activeTab(), selected=this.profile(this.selectedSource), showExplorer=this.explorerOverride??this.size.width>=720;
+    if (this.update.installing) return v_flex().size_full().bg(t.surface).p(20).gap(8)
+      .child(div().font_semibold().text_color(t.foreground).child("SQL workbench update"))
+      .child(label(this.update.status));
     return v_flex().id("sql-workbench").size_full().min_w(0).min_h(0).overflow_hidden().text_color(t.foreground).text_size(12).bg(t.surface)
       .track_focus(this.handle).on_size_change((size,cx)=>{
         const width=size.width/zoom(),height=size.height/zoom();
@@ -823,8 +897,15 @@ export default class Workbench extends View {
         }
       }).child(bar().child(button("toggle-db","Database",cx=>{this.explorerOverride=!showExplorer;cx.notify();},{selected:showExplorer}))
         .child(div().font_semibold().child("SQL workbench"))
+        .when(Boolean(this.update.installed),e=>e.child(label(`v${this.update.installed}`)))
         .child(div().flex_1()).when(!showExplorer&&Boolean(selected),e=>e.child(button("compact-new-console","New console",cx=>this.newConsole(selected.id,cx))))
+        .child(button("check-updates",this.update.checking?"Checking…":"Check for updates",cx=>this.checkUpdates(true,cx),{disabled:checking()||this.update.checking}))
         .child(button("refresh-profiles",this.client?.closed?"Reconnect helper":"Refresh sources",cx=>this.client?.closed?this.restartClient(cx):this.refreshProfiles(cx),{disabled:checking()||this.profilesLoading})))
+      .when(newer(this.update.latest,this.update.installed),e=>e.child(bar()
+        .child(div().flex_1().min_w(0).child(label(`Update available: ${this.update.installed} → ${this.update.latest}`,t.accent)))
+        .child(button("install-update","Install update",cx=>this.confirmUpdate(cx),{primary:true}))))
+      .when(Boolean(this.update.status),e=>e.child(bar().child(div().flex_1().min_w(0).child(label(this.update.status)))
+        .child(button("dismiss-update-status","×",cx=>{this.update.status="";cx.notify();}))))
       .when(Boolean(this.notice),e=>e.child(h_flex().flex_none().p(6).gap(6).child(div().flex_1().child(label(this.notice,t.ansi3))).child(button("dismiss-notice","×",cx=>{this.notice="";cx.notify();}))))
       .child(h_flex().flex_1().min_h(0).min_w(0).items_stretch().when(showExplorer,e=>e.child(this.explorer()))
         .child(v_flex().flex_1().min_w(0).min_h(0).h_full().child(this.tabBar())

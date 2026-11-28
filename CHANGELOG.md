@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Check for updates on workbench open, at most once daily, with a manual check action.
+- Show current and available release versions and install verified updates with explicit confirmation.
+- Require other workbenches and console tabs to be closed before applying an update.
+
 ## 0.1.2
 
 - Bound the source-loading request to 20 seconds and allow retry after a failed helper startup.
