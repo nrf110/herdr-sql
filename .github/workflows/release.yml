@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14
+          - runner: macos-15
             platform: darwin-arm64
           - runner: macos-15-intel
             platform: darwin-x86_64
@@ -32,7 +32,7 @@ jobs:
           toolchain: '1.93.1'
       - name: Linux build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang libclang-dev libdbus-1-dev pkg-config perl make dbus-x11 gnome-keyring
+        run: bash scripts/ci-linux.sh
       - name: Build and test
         run: |
           cargo test --locked --manifest-path helper/Cargo.toml
@@ -59,7 +59,7 @@ jobs:
         with:
           toolchain: '1.93.1'
       - uses: oven-sh/setup-bun@v2
-      - run: sudo apt-get update && sudo apt-get install -y clang libclang-dev libdbus-1-dev pkg-config perl make dbus-x11 gnome-keyring
+      - run: bash scripts/ci-linux.sh
       - name: Database and credential tests
         run: |
           dbus-run-session -- bash -c 'printf "%s" "ci-disposable" | gnome-keyring-daemon --unlock --components=secrets; bash tests/run-postgres.sh'

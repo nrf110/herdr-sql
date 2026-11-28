@@ -26,6 +26,10 @@ for file in mod.json main.js transport.js completion.js results.js; do
   [[ -f "$source_dir/$file" ]] || { echo "Missing mod file $file" >&2; exit 1; }
 done
 [[ -f "$binary" ]] || { echo 'Missing helper executable' >&2; exit 1; }
+if ! "$binary" --version; then
+  echo 'Helper cannot run on this system. On Linux, install libpq 17+ before retrying.' >&2
+  exit 1
+fi
 mkdir -p "$home/mods" "$data/bin"
 chmod 700 "$data" "$data/bin"
 stage=$(mktemp -d "$data/.install.XXXXXX")

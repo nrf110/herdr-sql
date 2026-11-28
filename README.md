@@ -4,14 +4,14 @@ A native Herdr mod for PostgreSQL and SQLite. Each workbench tab has its own dat
 
 ## Install
 
-Download the latest stable release from [GitHub Releases](https://github.com/nrf110/herdr-sql/releases). Prebuilt helpers target macOS and Linux on ARM64 and x86-64. Windows is not supported. Linux requires a running desktop Secret Service for saved passwords.
+Download the latest stable release from [GitHub Releases](https://github.com/nrf110/herdr-sql/releases). Prebuilt helpers target macOS and Linux on ARM64 and x86-64. Windows is not supported. Linux requires libpq 17 or newer (`libpq5` from the [PostgreSQL package repository](https://www.postgresql.org/download/linux/ubuntu/)) and a running desktop Secret Service for saved passwords.
 
 ```sh
 curl -fsSLO https://github.com/nrf110/herdr-sql/releases/latest/download/install.sh
 bash install.sh
 ```
 
-Pass a version (for example `bash install.sh v0.1.0`) to install a specific release. The installer checks the archive's SHA-256 checksum before extracting it. No Rust or Python is needed to install a release.
+Pass a version (for example `bash install.sh v0.1.1`) to install a specific release. The installer checks the archive's SHA-256 checksum before extracting it. No Rust or Python is needed to install a release.
 
 Open **Open SQL workbench** in Herdr's command palette, or run:
 
@@ -21,7 +21,7 @@ herdr-app do tab.new '{"mod":"sql","name":"SQL"}'
 
 ### Build from source
 
-Requires a Herdr app installation, Rust 1.93.1, Cargo, and native C build tools (Xcode Command Line Tools on macOS, a C compiler, make, Perl, libclang and D-Bus development headers on Linux).
+Requires a Herdr app installation, Rust 1.93.1, Cargo, and native C build tools (Xcode Command Line Tools on macOS, a C compiler, make, Perl, libclang, libpq 17+ and D-Bus development headers on Linux).
 
 ```sh
 bash scripts/install.sh
@@ -29,7 +29,7 @@ herdr-app check "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/sql"
 herdr-app do tab.new '{"mod":"sql","name":"SQL"}'
 ```
 
-The installer builds a Rust executable with bundled libpq, OpenSSL, SQLite and the PostgreSQL parser. It refuses to overwrite an unrelated mod. Save drafts, finish transactions and close workbench tabs before reinstalling. The executable is installed at `data/sql/bin/herdr-sql-helper`, outside the watched mod directory. Existing profile and draft catalogs and Keychain entries are reused; macOS may ask permission for the new executable to access a saved password.
+The installer builds a Rust executable with bundled SQLite and the PostgreSQL parser. macOS also bundles libpq and OpenSSL; Linux links the system libpq to avoid collisions between the parser and statically linked libpq. The installer refuses to overwrite an unrelated mod. Save drafts, finish transactions and close workbench tabs before reinstalling. The executable is installed at `data/sql/bin/herdr-sql-helper`, outside the watched mod directory. Existing profile and draft catalogs and Keychain entries are reused; macOS may ask permission for the new executable to access a saved password.
 
 ## Use
 

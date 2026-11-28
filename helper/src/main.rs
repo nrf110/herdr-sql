@@ -649,6 +649,14 @@ fn main() -> Result<()> {
     }
     let mut args = std::env::args_os().skip(1);
     let mode = args.next().context("Missing helper operation")?;
+    let libpq = unsafe { pq_sys::PQlibVersion() };
+    if libpq < 170000 {
+        bail!("libpq 17 or newer is required (found library version {libpq})");
+    }
+    if mode == "--version" {
+        println!("herdr-sql-helper {} (libpq {libpq})", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let directory = PathBuf::from(args.next().context("Missing data directory")?);
     fs::create_dir_all(&directory)?;
     match mode.to_str() {
