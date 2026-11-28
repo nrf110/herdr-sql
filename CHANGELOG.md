@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - Bound the source-loading request to 20 seconds and allow retry after a failed helper startup.
 
