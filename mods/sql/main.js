@@ -102,7 +102,7 @@ export default class Workbench extends View {
 
   connectClient(cx) {
     if (this.client && !this.client.closed) return;
-    this.client = new Client(() => {
+    this.client = new Client(error => {
       if (this.closed) return;
       for (const tab of this.tabs) {
         if (tab.kind !== "console") continue;
@@ -114,7 +114,7 @@ export default class Workbench extends View {
       }
       for (const profile of this.profiles) this.invalidateSource(profile.id);
       this.completion = null;
-      this.notice = "Connection to the SQL helper lost. Reconnect consoles before running again.";
+      this.notice = `Connection to the SQL helper lost: ${message(error)}. Reconnect consoles before running again.`;
       cx.notify();
     });
   }
@@ -139,7 +139,20 @@ export default class Workbench extends View {
     cx.notify();
     cx.spawn(async cx => {
       try {
-        const profiles = await this.request("profiles", {});
+        const client = this.client;
+        const request = client.request("profiles", {});
+        const timer = cx.timer.after(20000, timerCx => {
+          if (!client.pending.has(request.id)) return;
+          const error = new Error("Loading data sources timed out");
+          if (!client.authenticated) client.fail(error);
+          else client.expire(request.id, error);
+          this.profilesLoading = false;
+          this.profilesError = error.message;
+          timerCx.notify();
+        });
+        let profiles;
+        try { profiles = await request; }
+        finally { timer.cancel(); }
         this.applyProfiles(profiles, cx);
       } catch (e) { this.profilesError = message(e); }
       finally { this.profilesLoading = false; cx.notify(); }
@@ -663,7 +676,7 @@ export default class Workbench extends View {
     return v_flex().w(252).h_full().flex_none().min_h(0).bg(t.chrome).border_r(1).border_color(t.border)
       .child(bar().child(div().font_semibold().child("Database Explorer")).child(div().flex_1()).child(button("add-source-small","+",cx => this.showForm(null,cx))))
       .when(this.profilesLoading, e => e.child(div().p(8).child(label("Loading data sources…"))))
-      .when(Boolean(this.profilesError),e => e.child(v_flex().p(8).gap(5).child(label(this.profilesError,t.ansi1)).child(button("retry-profiles","Retry",cx => this.refreshProfiles(cx)))))
+      .when(Boolean(this.profilesError),e => e.child(v_flex().p(8).gap(5).child(label(this.profilesError,t.ansi1)).child(button("retry-profiles","Retry",cx => this.client?.closed ? this.restartClient(cx) : this.refreshProfiles(cx)))))
       .child(scroll("database-tree",tree))
       .child(v_flex().flex_none().p(8).gap(5).border_t(1).border_color(t.border)
         .child(button("add-source","Add data source",cx => this.showForm(null,cx),{primary:!selected}))

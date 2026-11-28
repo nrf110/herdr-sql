@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Bound the source-loading request to 20 seconds and allow retry after a failed helper startup.
+
 ## 0.1.1
 
 - Use a supported macOS ARM64 runner.

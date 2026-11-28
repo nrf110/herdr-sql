@@ -87,6 +87,7 @@ export class Client {
     this.socket = socket;
     await socket.write(encode({ token }));
     if (!(await this.readFrame()).ok) throw new Error("SQL helper authentication failed");
+    this.authenticated = true;
     this.receive();
   }
 
