@@ -36,7 +36,7 @@ export class Client {
     this.length = 0;
   }
 
-  async readFrame() {
+  async readFrame(allowIdle = false) {
     while (true) {
       if (this.chunk && this.offset < this.chunk.length) {
         const end = this.chunk.indexOf(10, this.offset);
@@ -52,9 +52,25 @@ export class Client {
           return value;
         }
       }
-      this.chunk = await this.socket.read(65536);
+      try {
+        this.chunk = await this.socket.read(65536);
+      } catch (error) {
+        // gpui-shell imposes a read timeout even on a healthy idle socket.
+        if (allowIdle && !this.closed && /^socket read failed: (timed out|operation timed out|resource temporarily unavailable)(?:$| \(os error \d+\)$)/i.test(error?.message || "")) continue;
+        throw error;
+      }
       this.offset = 0;
       if (!this.chunk?.length) throw new Error("SQL helper disconnected");
+    }
+  }
+
+  async writeFrame(data) {
+    // The host limits each native write to 1 MiB, not each protocol frame.
+    for (let start = 0; start < data.length;) {
+      let end = Math.min(data.length, start + 256 * 1024);
+      if (end < data.length && data.charCodeAt(end - 1) >= 0xd800 && data.charCodeAt(end - 1) <= 0xdbff) end--;
+      await this.socket.write(data.slice(start, end));
+      start = end;
     }
   }
 
@@ -77,7 +93,7 @@ export class Client {
   async receive() {
     try {
       while (!this.closed) {
-        const message = await this.readFrame();
+        const message = await this.readFrame(true);
         const pending = this.pending.get(message.id);
         if (!pending) continue;
         if (message.event === "result") pending.onResult?.(message.value);
@@ -103,7 +119,7 @@ export class Client {
         await this.starting;
         if (this.closed) throw new Error("SQL helper closed");
         if (!this.pending.has(id)) return;
-        await this.socket.write(data);
+        await this.writeFrame(data);
       }).catch(error => this.fail(error));
     });
     promise.id = id;

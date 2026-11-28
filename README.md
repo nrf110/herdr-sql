@@ -23,6 +23,8 @@ PostgreSQL consoles use the same hostname resolution and address fallback as Tes
 
 Run executes the selection exactly, or the statement at the caret when nothing is selected. Run script executes all statements. Consoles keep independent sessions; an explicit transaction persists across runs. Errors stop a script without silently rolling back or retrying it. A transport failure requires explicit reconnect and never replays a query.
 
+Herdr's socket API imposes a 30-second native read timeout, even when the helper is healthy. The client continues reading on that specific timeout without reconnecting or replaying SQL. EOF and other transport failures still disconnect the session. Protocol frames are limited to 4 MiB and writes are split to stay within the host's 1 MiB per-call limit.
+
 ANSI mode changes completion vocabulary, not the connected engine or SQL semantics. Complete uses catalog metadata; Refresh reloads the source's catalog. Preview opens a separate read-only connection and returns at most 100 rows.
 
 Each result retains up to 500 rows and 1 MiB of display data, subject to an 8 MiB run-wide limit. The engine still executes the entire statement. Drafts are saved only on request and may contain sensitive SQL literals. Removing a source does not remove the database.
@@ -39,4 +41,10 @@ Run both engines with a disposable PostgreSQL container:
 
 ```sh
 bash tests/run-postgres.sh
+```
+
+Run the JavaScript transport regression tests with Bun:
+
+```sh
+bun test tests/transport.test.js
 ```
