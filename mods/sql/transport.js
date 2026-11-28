@@ -78,7 +78,7 @@ export class Client {
     if (checking() || this.closed) throw new Error("SQL helper is closed");
     const home = appHome();
     const data = home + "/data/sql";
-    const result = await exec(data + "/venv/bin/python", [home + "/mods/sql/helper/server.py", "bootstrap", data], { timeout: 15000 });
+    const result = await exec(data + "/bin/herdr-sql-helper", ["bootstrap", data], { timeout: 15000 });
     if (result.code !== 0) throw new Error(result.stderr || "SQL helper could not start");
     if (this.closed) throw new Error("SQL helper is closed");
     const { port, token } = JSON.parse(result.stdout);

@@ -9,4 +9,4 @@ for ((i=0; i<60; i++)); do
 done
 docker exec "$container" pg_isready -h 127.0.0.1 -U postgres
 export HERDR_SQL_TEST_PGPORT=$(docker port "$container" 5432/tcp | head -1 | awk -F: '{print $NF}')
-"${HERDR_APP_HOME:-$HOME/.config/herdr-app}/data/sql/venv/bin/python" -m unittest discover -s tests -v
+cargo test --locked --manifest-path helper/Cargo.toml -- --include-ignored --test-threads=1

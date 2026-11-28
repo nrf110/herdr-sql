@@ -1,3 +1,0 @@
-psycopg[binary]==3.3.9
-pglast==8.9
-keyring==25.7.0
