@@ -1,0 +1,82 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            platform: darwin-arm64
+          - runner: macos-15-intel
+            platform: darwin-x86_64
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+          - runner: ubuntu-22.04-arm
+            platform: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.93.1'
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang libclang-dev libdbus-1-dev pkg-config perl make dbus-x11 gnome-keyring
+      - name: Build and test
+        run: |
+          cargo test --locked --manifest-path helper/Cargo.toml
+          cargo build --release --locked --manifest-path helper/Cargo.toml
+      - name: Package
+        shell: bash
+        run: |
+          version=$(awk -F '"' '/^version = / {print $2; exit}' helper/Cargo.toml)
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag must match Cargo version" >&2; exit 1
+          fi
+          bash scripts/package.sh "$version" '${{ matrix.platform }}' helper/target/release/herdr-sql-helper dist
+          bash tests/package.sh "dist/herdr-sql-$version-${{ matrix.platform }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+  postgres:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.93.1'
+      - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update && sudo apt-get install -y clang libclang-dev libdbus-1-dev pkg-config perl make dbus-x11 gnome-keyring
+      - name: Database and credential tests
+        run: |
+          dbus-run-session -- bash -c 'printf "%s" "ci-disposable" | gnome-keyring-daemon --unlock --components=secrets; bash tests/run-postgres.sh'
+          bun test tests/transport.test.js
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, postgres]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* install.sh --verify-tag --generate-notes --title "Herdr SQL $GITHUB_REF_NAME"

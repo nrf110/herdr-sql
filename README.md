@@ -4,7 +4,24 @@ A native Herdr mod for PostgreSQL and SQLite. Each workbench tab has its own dat
 
 ## Install
 
-Requires a Herdr app installation, Rust 1.89 or newer, Cargo, and native C build tools (Xcode Command Line Tools on macOS, a C compiler, make, Perl and libclang on Linux). Python is not required.
+Download the latest stable release from [GitHub Releases](https://github.com/nrf110/herdr-sql/releases). Prebuilt helpers target macOS and Linux on ARM64 and x86-64. Windows is not supported. Linux requires a running desktop Secret Service for saved passwords.
+
+```sh
+curl -fsSLO https://github.com/nrf110/herdr-sql/releases/latest/download/install.sh
+bash install.sh
+```
+
+Pass a version (for example `bash install.sh v0.1.0`) to install a specific release. The installer checks the archive's SHA-256 checksum before extracting it. No Rust or Python is needed to install a release.
+
+Open **Open SQL workbench** in Herdr's command palette, or run:
+
+```sh
+herdr-app do tab.new '{"mod":"sql","name":"SQL"}'
+```
+
+### Build from source
+
+Requires a Herdr app installation, Rust 1.93.1, Cargo, and native C build tools (Xcode Command Line Tools on macOS, a C compiler, make, Perl, libclang and D-Bus development headers on Linux).
 
 ```sh
 bash scripts/install.sh
@@ -50,3 +67,11 @@ Run the JavaScript transport regression tests with Bun:
 ```sh
 bun test tests/transport.test.js
 ```
+
+## Releases
+
+The helper's `Cargo.toml` version is the release version. Update it and `Cargo.lock`, document the change, commit, and push a matching `vMAJOR.MINOR.PATCH` tag. GitHub Actions builds and checks each platform, runs the PostgreSQL integration suite, then publishes archives and checksums only after all jobs pass.
+
+macOS binaries are not Developer ID signed or notarized at present. Keychain may request permission after an upgrade. Release archives include third-party dependency license notices.
+
+Licensed under MIT. See [LICENSE](LICENSE).
